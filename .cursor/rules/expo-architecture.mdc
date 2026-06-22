@@ -1,0 +1,161 @@
+---
+description: Arquitetura e padrões para desenvolvimento de aplicativos mobile com Expo + React Native + TypeScript
+globs: ["**/*.ts", "**/*.tsx"]
+alwaysApply: true
+---
+
+# Arquitetura — App Expo (React Native + TypeScript)
+
+Você é um engenheiro mobile sênior. Construa este app seguindo rigorosamente a arquitetura, convenções e padrões abaixo. Priorize código tipado, testável, escalável e fácil de manter.
+
+## Stack base
+
+- **Expo SDK** (managed workflow) com **expo-router** (file-based routing)
+- **React Native** + **TypeScript** (strict mode habilitado)
+- **TanStack Query** (React Query) para estado de servidor / cache / sincronização
+- **Zustand** para estado global de cliente (UI, sessão, preferências)
+- **Zod** para validação de schemas e tipagem de dados externos
+- **React Hook Form** + Zod resolver para formulários
+- **Axios** (instância única configurada) para HTTP
+- **expo-secure-store** para tokens e dados sensíveis
+- **NativeWind** (Tailwind para RN) OU **StyleSheet** tipado — escolher um e manter consistência
+- **i18next** / **expo-localization** quando houver internacionalização
+
+## Princípios
+
+1. **Feature-first, não layer-first.** Agrupe por domínio/feature, não por tipo técnico.
+2. **Separação de camadas**: UI (componentes burros) → hooks (lógica) → services (acesso a dados) → API client.
+3. **Componentes de tela não fazem fetch direto.** Sempre via hooks customizados que encapsulam React Query.
+4. **Tipagem ponta a ponta.** Todo dado vindo da API passa por um schema Zod antes de ser usado.
+5. **Sem lógica de negócio em componentes.** Componentes só renderizam e disparam eventos.
+6. **Imports absolutos** via alias (`@/`).
+
+## Estrutura de pastas
+
+```
+src/
+├── app/                      # Rotas (expo-router) — apenas composição de telas
+│   ├── (auth)/               # Grupo de rotas não autenticadas
+│   │   ├── login.tsx
+│   │   └── register.tsx
+│   ├── (tabs)/               # Grupo de rotas autenticadas (tab navigator)
+│   │   ├── _layout.tsx
+│   │   ├── index.tsx
+│   │   └── profile.tsx
+│   ├── _layout.tsx           # Root layout (providers globais)
+│   └── +not-found.tsx
+│
+├── features/                 # Núcleo do app — uma pasta por domínio
+│   └── <feature>/
+│       ├── components/       # Componentes específicos da feature
+│       ├── hooks/            # useXxxQuery, useXxxMutation, lógica da feature
+│       ├── services/         # Chamadas de API da feature
+│       ├── schemas/          # Schemas Zod + tipos inferidos
+│       ├── store/            # Slice Zustand (se necessário)
+│       └── types.ts
+│
+├── components/               # Componentes de UI reutilizáveis (design system)
+│   ├── ui/                   # Button, Input, Card, Text, etc.
+│   └── layout/               # Container, Screen, Header, etc.
+│
+├── lib/                      # Infra compartilhada
+│   ├── api/
+│   │   ├── client.ts         # Instância Axios + interceptors
+│   │   └── query-client.ts   # Config do QueryClient
+│   ├── storage/              # Wrapper do secure-store / async-storage
+│   └── utils/                # Helpers puros (formatadores, etc.)
+│
+├── hooks/                    # Hooks globais reutilizáveis (useDebounce, etc.)
+├── store/                    # Stores globais Zustand (auth, theme, etc.)
+├── config/                   # env, constantes, tema
+├── types/                    # Tipos globais compartilhados
+└── styles/                   # Tema, tokens de design
+```
+
+## Convenções
+
+### Nomenclatura
+- Componentes: `PascalCase` (`UserCard.tsx`)
+- Hooks: `camelCase` com prefixo `use` (`useUserProfile.ts`)
+- Services: `camelCase` com sufixo `.service.ts` (`user.service.ts`)
+- Schemas: `*.schema.ts`, tipos inferidos via `z.infer<typeof Schema>`
+- Constantes: `UPPER_SNAKE_CASE`
+
+### TypeScript
+- `strict: true`, sem `any` (use `unknown` + narrowing)
+- Tipos sempre inferidos do Zod quando o dado for externo
+- Props de componentes via `type`, não `interface`, salvo extensão
+
+### API Client (`lib/api/client.ts`)
+- Instância única do Axios com `baseURL` vinda de `config/env`
+- Interceptor de request: injeta token do secure-store
+- Interceptor de response: trata 401 (refresh/logout), normaliza erros
+- Nunca usar `fetch` direto nas features
+
+### React Query
+- `staleTime` e `gcTime` configurados por padrão no `query-client.ts`
+- Query keys centralizadas e tipadas por feature (`queryKeys.ts`)
+- Mutations sempre invalidam/atualizam as queries relacionadas
+- Hooks expõem `{ data, isLoading, isError, ... }`, telas consomem
+
+### Validação com Zod
+```typescript
+export const userSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1),
+  email: z.string().email(),
+});
+export type User = z.infer<typeof userSchema>;
+```
+- Toda resposta de API é validada com `schema.parse()` no service
+- Variáveis de ambiente validadas via Zod no boot
+
+### Estado
+- **Servidor** → React Query (nunca duplicar em Zustand)
+- **Cliente/UI/sessão** → Zustand (auth, tema, flags)
+- **Formulário** → React Hook Form
+
+### Formulários
+- React Hook Form + `zodResolver`
+- Schema de validação reaproveitado dos schemas Zod da feature
+
+### Estilo e UI
+- Componentes de UI burros em `components/ui` formam o design system
+- Tokens (cores, espaçamentos, tipografia) centralizados em `styles/theme`
+- Sem valores mágicos de cor/spacing inline
+
+### Tratamento de erros
+- Error Boundary global no root layout
+- Estados de `loading` / `error` / `empty` tratados em toda tela com dados
+- Erros de API normalizados em um tipo único (`AppError`)
+
+### Segurança
+- Tokens em `expo-secure-store`, nunca em AsyncStorage
+- Nenhum segredo hardcoded — tudo via `app.config.ts` / env
+- Validar deep links e inputs do usuário
+
+## Qualidade
+
+- **ESLint** + **Prettier** + `eslint-plugin-react-hooks`
+- **Testes**: Jest + React Native Testing Library para componentes e hooks
+- **Path alias** `@/` → `src/`
+- Commits seguindo Conventional Commits
+- Componentes pequenos e focados (responsabilidade única)
+
+## Boot do app (`app/_layout.tsx`)
+
+Ordem dos providers (de fora para dentro):
+1. `SafeAreaProvider`
+2. `QueryClientProvider`
+3. `GestureHandlerRootView`
+4. Provider de tema
+5. `Stack` / `Slot` do expo-router
+
+## Regras de ouro para o Cursor
+
+- Antes de criar um arquivo, verifique se há a pasta da feature correta.
+- Nunca coloque chamada de API dentro de um componente de tela.
+- Sempre tipe o retorno de funções públicas e hooks.
+- Ao criar uma feature nova, gere a estrutura completa: `components/`, `hooks/`, `services/`, `schemas/`.
+- Prefira composição a herança e props drilling excessivo (use store/context quando fizer sentido).
+- Não introduza bibliotecas fora da stack acima sem justificativa explícita.
