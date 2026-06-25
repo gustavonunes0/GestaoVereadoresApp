@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { View, StyleSheet } from 'react-native';
 import { Screen } from '@/components/layout/Screen';
 import { Header } from '@/components/layout/Header';
@@ -9,8 +8,6 @@ import { APP_NAME } from '@/config/constants';
 import { colors, spacing } from '@/styles/theme';
 
 export default function LoginScreen() {
-  const router = useRouter();
-
   return (
     <Screen scrollable>
       <View style={styles.header}>
@@ -18,13 +15,13 @@ export default function LoginScreen() {
           {APP_NAME}
         </Text>
         <Text variant="caption" color={colors.textSecondary}>
-          Acesse sua conta para continuar
+          Acesso do vereador à Câmara Municipal
         </Text>
       </View>
 
       <Card>
-        <Header title="Entrar" subtitle="Informe suas credenciais" />
-        <LoginForm onRegisterPress={() => router.push('/(auth)/register')} />
+        <Header title="Entrar" subtitle="Informe CPF e senha" />
+        <LoginForm />
       </Card>
     </Screen>
   );

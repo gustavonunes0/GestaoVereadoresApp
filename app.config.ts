@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   splash: {
     image: './assets/splash-icon.png',
     resizeMode: 'contain',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#f5f6f8',
   },
   ios: {
     supportsTablet: true,
@@ -21,7 +21,7 @@ const config: ExpoConfig = {
   android: {
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#ffffff',
+      backgroundColor: '#f5f6f8',
     },
     package: 'com.gestao.vereadores',
   },
@@ -30,12 +30,13 @@ const config: ExpoConfig = {
     output: 'static',
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-router', 'expo-secure-store'],
+  plugins: ['expo-router', 'expo-secure-store', 'expo-asset', 'expo-font'],
   experiments: {
     typedRoutes: true,
   },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api',
+    useMocks: process.env.EXPO_PUBLIC_USE_MOCKS ?? 'true',
   },
 };
 

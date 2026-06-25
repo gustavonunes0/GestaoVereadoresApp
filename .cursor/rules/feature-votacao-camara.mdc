@@ -1,0 +1,191 @@
+---
+description: Instruções para desenvolver o FRONTEND do app de votação da Câmara de Vereadores (preparado para integrar com backend)
+globs: ["**/*.ts", "**/*.tsx"]
+alwaysApply: false
+---
+
+# Sistema de Votação — Câmara de Vereadores (Frontend)
+
+Desenvolva **apenas o frontend** deste app Expo, seguindo a arquitetura definida em `expo-architecture.mdc`. O backend ainda não existe: deixe **tudo preparado para integração** usando uma camada de service desacoplada e dados mockados atrás de uma flag.
+
+> Regra central: **componentes nunca chamam API ou mock direto.** Eles consomem hooks (React Query) → que chamam services → que decidem entre mock e API real via flag de ambiente.
+
+## Escopo (somente estas funcionalidades)
+
+1. **Login** do vereador
+2. **Tela inicial** listando as sessões de votação da câmara
+3. **Detalhe da sessão**, onde o vereador pode:
+   - Marcar presença
+   - Votar quando a votação estiver aberta
+
+## Preparação para integração com backend
+
+### Flag de mock
+- Variável `EXPO_PUBLIC_USE_MOCKS` (`"true"` | `"false"`), validada via Zod em `config/env.ts`
+- Cada service decide a fonte: se `USE_MOCKS` → retorna mock; senão → chama o `apiClient`
+- Os mocks simulam latência (`await sleep(400)`) e podem simular erros
+
+### Padrão de cada service
+```typescript
+// features/<feature>/services/<feature>.service.ts
+export const xxxService = {
+  async list(): Promise<Xxx[]> {
+    if (env.USE_MOCKS) return mockXxx;
+    const { data } = await apiClient.get("/xxx");
+    return z.array(xxxSchema).parse(data);
+  },
+};
+```
+- **Mantenha as assinaturas dos services estáveis.** Trocar mock por API real deve exigir apenas alterar o corpo do método e desligar a flag — nada nos hooks/telas.
+- Centralize as rotas esperadas da API em `lib/api/endpoints.ts` (mesmo que ainda não existam), para documentar o contrato.
+
+### Contrato de API (Consenso SGL — `lib/api/endpoints.ts`)
+
+Base URL: `EXPO_PUBLIC_API_URL` (ex.: `http://127.0.0.1:3000/api`)
+
+```
+POST   /auth/login-camara                    { cpf, password } → { token, ... }   (cpf só dígitos)
+GET    /legislative/parlamentares/me/perfil  → perfil do parlamentar (após login)
+GET    /legislative/sessoes-plenarias        → Session[]
+GET    /legislative/sessoes-plenarias/:id  → SessionDetail (+ pauta)
+GET    /legislative/sessoes-plenarias/:id/pauta → PautaItem[]
+POST   /legislative/sessoes-plenarias/:id/presencas → Presence
+GET    /legislative/sessoes-plenarias/:id/pauta/:pautaItemId/votacao → Voting (polling)
+POST   /legislative/sessoes-plenarias/:id/pauta/:pautaItemId/votacao/votos { valor } → Vote
+GET    /legislative/sessoes-plenarias/:id/pauta/:pautaItemId/votacao/votos → Vote[]
+```
+
+Votação é por **item de pauta** (`pautaItemId`), não por `votingId` isolado. Mappers em `*.mapper.ts` normalizam campos PT/EN da API.
+
+## Features a criar
+
+### 1. `features/auth`
+**schemas**
+- `loginSchema`: `{ cpf: string().refine(isValidCpf), password: string().min(8) }`
+  - `cpf` aceita entrada mascarada (`000.000.000-00`); normalize para **somente dígitos** antes de validar/enviar
+  - `isValidCpf`: validação real de CPF (11 dígitos + dígitos verificadores), em `lib/utils/cpf.ts`
+- `userSchema`: `{ id, name, cpf, party (partido), role }`
+- `authResponseSchema`: `{ token, user }`
+
+**service** — `authService.login(credentials)`
+- Envia o `cpf` **sem máscara** (só dígitos) no payload
+- Mock: valida credenciais fixas (ex. CPF `074.159.143-09` / senha `12345678`) e devolve token fake + user
+- API real: `login-camara` retorna token; perfil vem de `GET /legislative/parlamentares/me/perfil`
+
+**store (Zustand)** — `useAuthStore`
+- Estado: `user`, `token`, `isAuthenticated`
+- Ações: `setSession`, `logout`
+- Persistir token no `expo-secure-store`; hidratar no boot
+
+**hooks**
+- `useLogin()` — mutation; em sucesso salva no store + secure-store e redireciona para `(tabs)`
+
+**tela** — `app/(auth)/login.tsx`
+- Form com React Hook Form + `zodResolver(loginSchema)`
+- Campos: **CPF** (com máscara `000.000.000-00` e teclado numérico), senha; botão entrar; estados de loading/erro
+- Componente `Input` com suporte a máscara de CPF (ou helper de formatação no `onChangeText`)
+
+**guarda de rota**
+- `app/_layout.tsx` redireciona: sem token → `(auth)/login`; com token → `(tabs)`
+
+### 2. `features/sessions`
+**schemas**
+- `sessionSchema`: `{ id, title, date (ISO), status: enum["agendada","em_andamento","encerrada"], description? }`
+- `sessionDetailSchema`: extends session + `{ agenda?: string[], pauta?: PautaItem[], presentCount?: number }`
+
+**service** — `sessionsService`
+- `list()` → lista de sessões
+- `getById(id)` → detalhe da sessão
+
+**hooks**
+- `useSessions()` — query, lista para a home
+- `useSession(id)` — query do detalhe
+
+**tela inicial** — `app/(tabs)/index.tsx`
+- Lista de sessões (FlatList), cada item: título, data formatada, badge de status
+- Pull-to-refresh; estados loading/empty/error
+- Tap no item → navega para `app/sessions/[id].tsx`
+- Ordenar: em andamento primeiro, depois agendadas, depois encerradas
+
+### 3. Presença e Votação (dentro de `features/sessions` ou `features/voting`)
+
+**features/voting/schemas**
+- `presenceSchema`: `{ sessionId, userId, confirmedAt }`
+- `votingSchema`: `{ id, sessionId, pautaItemId, title, status: enum["aberta","encerrada"], options: VoteOption[] }`
+- `voteOptionSchema`: `{ value: enum["sim","nao","abstencao"], label }`
+- `voteSchema`: `{ pautaItemId, choice, votedAt }`
+
+**features/voting/services**
+- `presenceService.confirm(sessionId)` → registra presença
+- `votingService.getActive(sessionId)` → votação aberta atual ou `null` (busca item de pauta em votação)
+- `votingService.vote(sessionId, pautaItemId, choice)` → registra voto
+
+**hooks**
+- `usePresence(sessionId)` — mutation para marcar presença + estado `hasConfirmed`
+- `useActiveVoting(sessionId)` — query com **polling** (`refetchInterval: 4000`) para detectar quando a votação abre
+- `useVote(sessionId, pautaItemId)` — mutation de voto; em sucesso marca `hasVoted` e invalida a votação ativa
+
+**tela de detalhe** — `app/sessions/[id].tsx`
+Comportamento por estado:
+1. **Cabeçalho**: título, data, status da sessão
+2. **Bloco de presença**:
+   - Botão "Marcar presença" se ainda não confirmou
+   - Após confirmar: indicador "Presença confirmada" + desabilita o botão
+3. **Bloco de votação** (depende de `useActiveVoting`):
+   - Sem votação aberta → mensagem "Aguardando início da votação..." (mantém polling)
+   - Votação aberta **e presença confirmada** → exibe opções **Sim / Não / Abstenção** como botões grandes
+   - Votação aberta **sem presença** → bloqueia voto e instrui a marcar presença primeiro
+   - Após votar → mostra o voto registrado, desabilita as opções, exibe confirmação
+   - Votação encerrada → mensagem de encerrada (e resultado, se vier do backend)
+
+**regras de UX da votação**
+- Só permite votar se `presença confirmada` E `votação aberta` E `ainda não votou`
+- Voto exige confirmação (modal/alert) antes de enviar
+- Feedback visual claro de loading durante o envio
+- Voto é único por votação (bloquear duplo voto no front; backend valida de verdade)
+
+## Mocks (deixar realistas)
+
+Em `features/<feature>/services/mocks/`:
+- 1 usuário vereador mock
+- 3–4 sessões: ao menos uma `em_andamento`, uma `agendada`, uma `encerrada`
+- Para a sessão em andamento, simular uma votação que **alterna** de `null` → `aberta` após alguns segundos de polling (ex.: variável de módulo com timestamp), para testar o fluxo de "aguardando início → votar"
+- `sleep(ms)` helper para simular latência
+
+## Navegação (expo-router)
+
+```
+app/
+├── _layout.tsx              # providers + guarda de auth
+├── (auth)/
+│   └── login.tsx
+├── (tabs)/
+│   ├── _layout.tsx
+│   ├── index.tsx            # lista de sessões
+│   └── profile.tsx          # dados do vereador + logout
+└── sessions/
+    └── [id].tsx             # detalhe: presença + votação
+```
+
+## Componentes de UI reutilizáveis a criar
+
+`components/ui`: `Button`, `Input`, `Card`, `Badge` (status), `Screen` (container com SafeArea), `EmptyState`, `LoadingState`, `ErrorState`, `VoteOptionButton`.
+
+## Checklist de entrega (frontend)
+
+- [ ] Login funcional com mock + persistência de token e guarda de rota
+- [ ] Home listando sessões com status e navegação para detalhe
+- [ ] Detalhe com marcação de presença
+- [ ] Polling detectando abertura da votação
+- [ ] Votação Sim/Não/Abstenção com confirmação e bloqueio de voto duplicado
+- [ ] Todos os estados loading/empty/error tratados
+- [ ] Services com flag `USE_MOCKS` e contrato de endpoints documentado
+- [ ] Nenhuma chamada de dados direto em componente (tudo via hooks)
+- [ ] Tipagem ponta a ponta via Zod
+
+## O que NÃO fazer agora
+
+- Não implementar backend, banco, autenticação real ou WebSocket.
+- Não acoplar telas aos mocks (sempre via service).
+- Não adicionar libs fora da stack definida em `expo-architecture.mdc`.
+- Não implementar resultados/relatórios de votação além do mínimo (fora do escopo).

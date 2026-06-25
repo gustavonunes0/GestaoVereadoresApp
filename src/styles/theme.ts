@@ -1,15 +1,16 @@
 export const colors = {
-  primary: '#1E40AF',
-  primaryDark: '#1E3A8A',
-  secondary: '#64748B',
-  background: '#F8FAFC',
-  surface: '#FFFFFF',
-  text: '#0F172A',
-  textSecondary: '#64748B',
-  border: '#E2E8F0',
+  primary: '#0e1e46',
+  primaryDark: '#0a1635',
+  secondary: '#6b7280',
+  background: '#f5f6f8',
+  surface: '#ffffff',
+  text: '#0e1e46',
+  textSecondary: '#6b7280',
+  border: '#e5e7eb',
   error: '#DC2626',
   success: '#16A34A',
   warning: '#D97706',
+  primaryMuted: '#e8ebf2',
 } as const;
 
 export const spacing = {

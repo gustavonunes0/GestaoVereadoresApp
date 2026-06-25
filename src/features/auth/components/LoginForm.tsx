@@ -2,19 +2,17 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { View, StyleSheet } from 'react-native';
 import { loginSchema, type LoginInput } from '@/features/auth/schemas/auth.schema';
-import { useLoginMutation, getMutationError } from '@/features/auth/hooks/useAuthMutations';
+import { useLogin, getMutationError } from '@/features/auth/hooks/useLogin';
+import { formatCpf } from '@/lib/utils/cpf';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
-import { spacing } from '@/styles/theme';
-import { colors } from '@/styles/theme';
+import { spacing, colors } from '@/styles/theme';
+import { env } from '@/config/env';
+import { MOCK_CPF, MOCK_PASSWORD } from '@/features/auth/services/mocks/auth.mock';
 
-type LoginFormProps = {
-  onRegisterPress?: () => void;
-};
-
-export function LoginForm({ onRegisterPress }: LoginFormProps) {
-  const { mutate, isPending, error } = useLoginMutation();
+export function LoginForm() {
+  const { mutate, isPending, error } = useLogin();
   const mutationError = error ? getMutationError(error) : null;
 
   const {
@@ -23,7 +21,7 @@ export function LoginForm({ onRegisterPress }: LoginFormProps) {
     formState: { errors },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { cpf: '', password: '' },
   });
 
   const onSubmit = (data: LoginInput) => mutate(data);
@@ -32,18 +30,18 @@ export function LoginForm({ onRegisterPress }: LoginFormProps) {
     <View style={styles.form}>
       <Controller
         control={control}
-        name="email"
+        name="cpf"
         render={({ field: { onChange, onBlur, value } }) => (
           <Input
-            label="E-mail"
-            placeholder="seu@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
+            label="CPF"
+            placeholder="000.000.000-00"
+            keyboardType="number-pad"
+            autoComplete="off"
             onBlur={onBlur}
-            onChangeText={onChange}
+            onChangeText={(text) => onChange(formatCpf(text))}
             value={value}
-            error={errors.email?.message}
+            error={errors.cpf?.message}
+            maxLength={14}
           />
         )}
       />
@@ -73,8 +71,10 @@ export function LoginForm({ onRegisterPress }: LoginFormProps) {
 
       <Button title="Entrar" onPress={handleSubmit(onSubmit)} loading={isPending} fullWidth />
 
-      {onRegisterPress ? (
-        <Button title="Criar conta" variant="ghost" onPress={onRegisterPress} fullWidth />
+      {env.USE_MOCKS ? (
+        <Text variant="caption" color={colors.textSecondary} style={styles.hint}>
+          Mock: CPF {formatCpf(MOCK_CPF)} / senha {MOCK_PASSWORD}
+        </Text>
       ) : null}
     </View>
   );
@@ -83,5 +83,9 @@ export function LoginForm({ onRegisterPress }: LoginFormProps) {
 const styles = StyleSheet.create({
   form: {
     gap: spacing.md,
+  },
+  hint: {
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
 });

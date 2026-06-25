@@ -1,27 +1,56 @@
 import { apiClient } from '@/lib/api/client';
+import { endpoints } from '@/lib/api/endpoints';
+import { env } from '@/config/env';
+import { stripCpf } from '@/lib/utils/cpf';
 import {
   authResponseSchema,
-  userSchema,
   type LoginInput,
-  type RegisterInput,
   type AuthResponse,
   type User,
 } from '@/features/auth/schemas/auth.schema';
+import { mockLogin } from '@/features/auth/services/mocks/auth.mock';
+import { sleep } from '@/lib/utils/sleep';
+import {
+  mapAuthResponse,
+  mapParlamentarProfileToUser,
+} from '@/features/auth/services/auth.mapper';
+
+async function fetchProfileWithToken(token: string): Promise<User> {
+  const { data } = await apiClient.get(endpoints.parlamentares.myProfile, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  return mapParlamentarProfileToUser(data);
+}
 
 export const authService = {
   async login(input: LoginInput): Promise<AuthResponse> {
-    const { data } = await apiClient.post('/auth/login', input);
-    return authResponseSchema.parse(data);
-  },
+    const cpf = stripCpf(input.cpf);
 
-  async register(input: RegisterInput): Promise<AuthResponse> {
-    const { name, email, password } = input;
-    const { data } = await apiClient.post('/auth/register', { name, email, password });
-    return authResponseSchema.parse(data);
+    if (env.USE_MOCKS) {
+      return mockLogin(cpf, input.password);
+    }
+
+    const { data: loginData } = await apiClient.post(endpoints.auth.loginCamara, {
+      cpf,
+      password: input.password,
+    });
+
+    const mapped = mapAuthResponse(loginData);
+    const profile = await fetchProfileWithToken(mapped.token);
+    const auth = { token: mapped.token, user: profile };
+
+    return authResponseSchema.parse(auth);
   },
 
   async getProfile(): Promise<User> {
-    const { data } = await apiClient.get('/auth/me');
-    return userSchema.parse(data);
+    if (env.USE_MOCKS) {
+      await sleep(200);
+      const { mockUser } = await import('@/features/auth/services/mocks/auth.mock');
+      return mockUser;
+    }
+
+    const { data } = await apiClient.get(endpoints.parlamentares.myProfile);
+    return mapParlamentarProfileToUser(data);
   },
 };

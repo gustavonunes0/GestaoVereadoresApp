@@ -33,6 +33,7 @@ function RootLayoutNav() {
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="sessions/[id]" options={{ headerShown: true, title: 'Sessão' }} />
         <Stack.Screen name="+not-found" />
       </Stack>
     </>
