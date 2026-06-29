@@ -25,20 +25,55 @@ const CLOSED_SESSION_STATUSES = new Set([
   'cancelada',
 ]);
 
-function mapSessionStatus(raw?: string): SessionStatus {
-  if (!raw) return 'agendada';
+function extractApiLabel(raw: unknown): string | undefined {
+  if (typeof raw === 'string') return raw;
 
-  const normalized = raw.toUpperCase();
+  if (raw && typeof raw === 'object') {
+    const record = raw as Record<string, unknown>;
+    for (const key of ['codigo', 'value', 'nome', 'label']) {
+      const value = record[key];
+      if (typeof value === 'string' && value.length > 0) {
+        return value;
+      }
+    }
+  }
 
-  if (OPEN_SESSION_STATUSES.has(raw) || OPEN_SESSION_STATUSES.has(normalized)) {
+  return undefined;
+}
+
+function mapSessionStatus(raw?: unknown): SessionStatus {
+  const value = extractApiLabel(raw);
+  if (!value) return 'agendada';
+
+  const normalized = value.toUpperCase();
+
+  if (OPEN_SESSION_STATUSES.has(value) || OPEN_SESSION_STATUSES.has(normalized)) {
     return 'em_andamento';
   }
 
-  if (CLOSED_SESSION_STATUSES.has(raw) || CLOSED_SESSION_STATUSES.has(normalized)) {
+  if (CLOSED_SESSION_STATUSES.has(value) || CLOSED_SESSION_STATUSES.has(normalized)) {
     return 'encerrada';
   }
 
   return 'agendada';
+}
+
+function mapSessionTitle(item: Record<string, unknown>): string {
+  const tipo = item.tipo as { label?: string; nome?: string } | undefined;
+  const sessaoLegislativa = item.sessaoLegislativa as { numero?: number } | undefined;
+  const tipoLabel = tipo?.label ?? tipo?.nome;
+
+  if (tipoLabel && sessaoLegislativa?.numero != null) {
+    return `${tipoLabel} nº ${sessaoLegislativa.numero}`;
+  }
+
+  if (tipoLabel) return tipoLabel;
+
+  if (typeof item.titulo === 'string') return item.titulo;
+  if (typeof item.title === 'string') return item.title;
+  if (typeof item.numero === 'string') return `Sessão ${item.numero}`;
+
+  return 'Sessão plenária';
 }
 
 function mapSessionDate(raw: Record<string, unknown>): string {
@@ -61,15 +96,15 @@ export function mapSessaoToSession(data: unknown): Session {
   const item = parseObject(sessaoPlenariaApiSchema, data);
   const raw = item as Record<string, unknown>;
 
+  const statusRaw =
+    item.situacao ?? item.statusSessao ?? item.workflow?.status ?? item.status;
+
   return {
     id: item.id,
-    title:
-      item.titulo ??
-      item.title ??
-      (typeof raw.numero === 'string' ? `Sessão ${raw.numero}` : 'Sessão plenária'),
+    title: mapSessionTitle(raw),
     date: mapSessionDate(raw),
-    status: mapSessionStatus(item.situacao ?? item.status),
-    description: item.descricao ?? item.description ?? item.mensagem,
+    status: mapSessionStatus(statusRaw),
+    description: item.descricao ?? item.description ?? item.mensagem ?? undefined,
   };
 }
 
@@ -81,21 +116,32 @@ export function mapSessaoToSessionDetail(data: unknown, pauta: PautaItem[] = [])
     ...session,
     agenda: pauta.map((p) => p.title),
     pauta,
-    presentCount: item.presentCount ?? item.totalPresentes,
+    presentCount: item.presentCount ?? item.totalPresentes ?? item.quorumPresente ?? undefined,
   };
 }
 
 export function mapPautaItem(data: unknown): PautaItem {
   const item = parseObject(pautaItemApiSchema, data);
 
-  const materiaTitle = item.materia?.titulo ?? item.materia?.title ?? item.materia?.ementa;
+  const materia = item.materia;
+  const materiaSigla = materia?.tipo?.sigla ?? materia?.tipo?.nome;
+  const materiaNumero = materia?.numero;
+  const materiaTitle =
+    item.titulo ??
+    item.title ??
+    materia?.titulo ??
+    materia?.title ??
+    (materiaSigla && materiaNumero != null
+      ? `${materiaSigla} ${materiaNumero}/${materia?.ano?.valor ?? ''}`.trim()
+      : undefined) ??
+    materia?.ementa;
 
   return {
     id: item.id,
-    title: item.titulo ?? item.title ?? materiaTitle ?? 'Item de pauta',
-    description: item.descricao ?? item.description,
+    title: materiaTitle ?? 'Item de pauta',
+    description: item.descricao ?? item.description ?? materia?.ementa,
     order: item.ordem ?? item.order,
-    phase: item.fase ?? item.phase,
-    status: item.situacao ?? item.status,
+    phase: extractApiLabel(item.fase ?? item.phase),
+    status: extractApiLabel(item.situacao) ?? item.status,
   };
 }

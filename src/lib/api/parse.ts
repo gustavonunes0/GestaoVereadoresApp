@@ -8,17 +8,16 @@ export function parseArray<T>(schema: z.ZodType<T>, data: unknown): T[] {
     return parsed.data;
   }
 
-  if (data && typeof data === 'object' && 'data' in data) {
-    const nested = arraySchema.safeParse((data as { data: unknown }).data);
-    if (nested.success) {
-      return nested.data;
-    }
-  }
+  if (data && typeof data === 'object') {
+    for (const key of ['data', 'items'] as const) {
+      if (!(key in data)) continue;
 
-  if (data && typeof data === 'object' && 'items' in data) {
-    const nested = arraySchema.safeParse((data as { items: unknown }).items);
-    if (nested.success) {
-      return nested.data;
+      const nested = arraySchema.safeParse((data as Record<string, unknown>)[key]);
+      if (nested.success) {
+        return nested.data;
+      }
+
+      throw nested.error;
     }
   }
 

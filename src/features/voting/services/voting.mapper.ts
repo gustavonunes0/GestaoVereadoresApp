@@ -109,13 +109,35 @@ export function mapVotacaoToVoting(
   };
 }
 
-export function mapPresenca(data: unknown, sessionId: string): Presence {
+export function mapPresenca(
+  data: unknown,
+  sessionId: string,
+  fallbackUserId?: string | null,
+): Presence {
   const item = parseObject(presencaApiSchema, data);
+  const raw = item as Record<string, unknown>;
+  const parliamentarian = raw.parliamentarian as { id?: string } | null | undefined;
+  const parlamentar = raw.parlamentar as { id?: string } | null | undefined;
+
+  const userId =
+    item.parliamentarianId ??
+    item.parlamentarId ??
+    item.userId ??
+    parliamentarian?.id ??
+    parlamentar?.id ??
+    fallbackUserId ??
+    '';
+
+  const confirmedAt =
+    item.registradoEm ??
+    item.confirmedAt ??
+    item.createdAt ??
+    new Date().toISOString();
 
   return {
-    sessionId,
-    userId: item.parliamentarianId ?? item.parlamentarId ?? item.userId ?? '',
-    confirmedAt: item.confirmedAt ?? item.createdAt ?? item.registradoEm ?? new Date().toISOString(),
+    sessionId: item.sessaoId ?? item.sessaoPlenariaId ?? item.sessionId ?? sessionId,
+    userId,
+    confirmedAt,
   };
 }
 
@@ -140,7 +162,7 @@ export function hasPresencaForParlamentar(
 
   const list = Array.isArray(presencas)
     ? presencas
-  : presencas && typeof presencas === 'object' && 'data' in presencas
+    : presencas && typeof presencas === 'object' && 'data' in presencas
       ? (presencas as { data: unknown }).data
       : [];
 
@@ -148,8 +170,33 @@ export function hasPresencaForParlamentar(
 
   return list.some((entry) => {
     const item = parseObject(presencaApiSchema, entry);
-    const id = item.parliamentarianId ?? item.parlamentarId ?? item.userId;
-    return id === parliamentarianId;
+    const raw = item as Record<string, unknown>;
+    const parliamentarian = raw.parliamentarian as { id?: string } | null | undefined;
+    const parlamentar = raw.parlamentar as { id?: string } | null | undefined;
+    const id =
+      item.parliamentarianId ??
+      item.parlamentarId ??
+      item.userId ??
+      parliamentarian?.id ??
+      parlamentar?.id;
+
+    if (id !== parliamentarianId) return false;
+
+    if (item.presente === false) return false;
+
+    const situacao = item.situacao;
+    if (typeof situacao === 'string') {
+      return situacao.toUpperCase() === 'PRESENTE';
+    }
+
+    if (situacao && typeof situacao === 'object') {
+      const value = (situacao as Record<string, unknown>).value;
+      if (typeof value === 'string') {
+        return value.toUpperCase() === 'PRESENTE';
+      }
+    }
+
+    return true;
   });
 }
 

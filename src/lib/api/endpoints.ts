@@ -12,6 +12,7 @@ export const endpoints = {
     situacoes: '/legislative/sessoes-plenarias/situacoes',
     pauta: (id: string) => `/legislative/sessoes-plenarias/${id}/pauta`,
     presencas: (id: string) => `/legislative/sessoes-plenarias/${id}/presencas`,
+    minhaPresenca: (id: string) => `/legislative/sessoes-plenarias/${id}/minha-presenca`,
     presencaSituacoes: '/legislative/sessoes-plenarias/presenca/situacoes',
     votacao: (sessionId: string, pautaItemId: string) =>
       `/legislative/sessoes-plenarias/${sessionId}/pauta/${pautaItemId}/votacao`,

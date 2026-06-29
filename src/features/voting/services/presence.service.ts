@@ -35,8 +35,9 @@ export const presenceService = {
       return mockConfirmPresence(sessionId);
     }
 
-    const { data } = await apiClient.post(endpoints.sessoes.presencas(sessionId), {});
-    const presence = mapPresenca(data, sessionId);
+    const parliamentarianId = getParliamentarianId();
+    const { data } = await apiClient.post(endpoints.sessoes.minhaPresenca(sessionId), {});
+    const presence = mapPresenca(data, sessionId, parliamentarianId);
 
     return presenceSchema.parse(presence);
   },
