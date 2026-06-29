@@ -11,6 +11,7 @@ type AuthState = {
   isAuthenticated: boolean;
   isHydrated: boolean;
   setSession: (user: User, token: string) => Promise<void>;
+  updateUser: (user: User) => void;
   hydrate: () => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -28,6 +29,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       token,
       isAuthenticated: true,
     });
+  },
+
+  updateUser: (user) => {
+    set({ user });
   },
 
   hydrate: async () => {

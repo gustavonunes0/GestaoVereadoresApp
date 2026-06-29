@@ -14,7 +14,17 @@ export const authApiResponseSchema = z
   })
   .passthrough();
 
-export const authMeApiSchema = z.record(z.unknown());
+export const authMeApiSchema = z
+  .object({
+    id: z.string().optional(),
+    name: z.string().optional(),
+    cpf: z.string().nullable().optional(),
+    email: z.string().optional(),
+    parliamentaryName: z.string().optional(),
+    parliamentarianId: z.string().optional(),
+    tenantName: z.string().optional(),
+  })
+  .passthrough();
 
 export const parlamentarProfileApiSchema = z
   .object({
@@ -23,6 +33,12 @@ export const parlamentarProfileApiSchema = z
     parliamentaryName: z.string().optional(),
     nome: z.string().optional(),
     name: z.string().optional(),
+    nomeCompleto: z.string().optional(),
+    email: z.string().optional(),
+    photoUrl: z.string().nullable().optional(),
+    officeNumber: z.string().nullable().optional(),
+    biography: z.string().nullable().optional(),
+    status: z.string().optional(),
     politicalParty: z
       .object({
         name: z.string().optional(),
@@ -39,5 +55,14 @@ export const parlamentarProfileApiSchema = z
       .optional(),
     party: z.string().optional(),
     role: z.string().optional(),
+    mandatos: z
+      .array(
+        z
+          .object({
+            status: z.string().optional(),
+          })
+          .passthrough(),
+      )
+      .optional(),
   })
   .passthrough();

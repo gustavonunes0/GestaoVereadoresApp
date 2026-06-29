@@ -1,4 +1,5 @@
-export const APP_NAME = 'Gestão Vereadores';
+export const APP_NAME = 'CâmaraGest';
+export const APP_TAGLINE = 'Gestão Inteligente para Câmaras de Vereadores';
 
 export const STORAGE_KEYS = {
   ACCESS_TOKEN: 'access_token',

@@ -5,9 +5,14 @@ export const userSchema = z.object({
   id: z.string().min(1),
   parliamentarianId: z.string().optional(),
   name: z.string().min(1),
+  fullName: z.string().optional(),
   cpf: z.string().min(11),
+  email: z.string().email().optional(),
   party: z.string().min(1),
   role: z.string().min(1),
+  status: z.string().optional(),
+  officeNumber: z.string().optional(),
+  photoUrl: z.string().url().optional(),
 });
 
 export const loginSchema = z.object({

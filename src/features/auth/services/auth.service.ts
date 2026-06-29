@@ -16,11 +16,16 @@ import {
 } from '@/features/auth/services/auth.mapper';
 
 async function fetchProfileWithToken(token: string): Promise<User> {
-  const { data } = await apiClient.get(endpoints.parlamentares.myProfile, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const [{ data: profileData }, { data: meData }] = await Promise.all([
+    apiClient.get(endpoints.parlamentares.myProfile, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    apiClient.get(endpoints.auth.me, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+  ]);
 
-  return mapParlamentarProfileToUser(data);
+  return mapParlamentarProfileToUser(profileData, meData);
 }
 
 export const authService = {
@@ -50,7 +55,11 @@ export const authService = {
       return mockUser;
     }
 
-    const { data } = await apiClient.get(endpoints.parlamentares.myProfile);
-    return mapParlamentarProfileToUser(data);
+    const [{ data: profileData }, { data: meData }] = await Promise.all([
+      apiClient.get(endpoints.parlamentares.myProfile),
+      apiClient.get(endpoints.auth.me),
+    ]);
+
+    return mapParlamentarProfileToUser(profileData, meData);
   },
 };
