@@ -51,10 +51,14 @@ export const sessionsService = {
       return mockGetSessionById(id);
     }
 
-    const [{ data: sessionData }, pauta] = await Promise.all([
-      apiClient.get(endpoints.sessoes.byId(id)),
-      fetchPauta(id).catch(() => []),
-    ]);
+    const { data: sessionData } = await apiClient.get(endpoints.sessoes.byId(id));
+
+    let pauta: Awaited<ReturnType<typeof fetchPauta>> = [];
+    try {
+      pauta = await fetchPauta(id);
+    } catch {
+      // Usa pautaItens embutidos na sessão como fallback.
+    }
 
     const detail = mapSessaoToSessionDetail(sessionData, pauta);
     return sessionDetailSchema.parse(detail);

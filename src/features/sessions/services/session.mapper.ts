@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { parseObject } from '@/lib/api/parse';
 import { sessaoPlenariaApiSchema, pautaItemApiSchema } from '@/features/sessions/schemas/session.api.schema';
 import type {
@@ -25,6 +26,16 @@ const CLOSED_SESSION_STATUSES = new Set([
   'cancelada',
 ]);
 
+type PautaReferencia = {
+  titulo?: string;
+  title?: string;
+  descricao?: string;
+  ementa?: string | null;
+  numero?: number | string | null;
+  tipo?: { sigla?: string | null; nome?: string };
+  ano?: number | { valor?: number };
+};
+
 function extractApiLabel(raw: unknown): string | undefined {
   if (typeof raw === 'string') return raw;
 
@@ -39,6 +50,85 @@ function extractApiLabel(raw: unknown): string | undefined {
   }
 
   return undefined;
+}
+
+function resolveAnoValor(ano?: PautaReferencia['ano']): number | undefined {
+  if (typeof ano === 'number') return ano;
+  return ano?.valor;
+}
+
+function referenciaRotulo(ref: PautaReferencia | null | undefined, fallback: string): string {
+  if (!ref) return fallback;
+
+  const base = ref.tipo?.sigla ?? ref.tipo?.nome ?? ref.titulo ?? ref.title ?? fallback;
+  const anoVal = resolveAnoValor(ref.ano);
+
+  if (ref.numero != null && ref.numero !== '') {
+    return `${base} nº ${ref.numero}/${anoVal ?? '?'}`;
+  }
+
+  return base;
+}
+
+function pautaMateriaRotulo(materia: PautaReferencia): string {
+  const sigla = materia.tipo?.sigla ?? materia.tipo?.nome ?? 'Matéria';
+  const anoVal = resolveAnoValor(materia.ano);
+
+  if (materia.numero != null && materia.numero !== '') {
+    return `${sigla} nº ${materia.numero}/${anoVal ?? '?'}`;
+  }
+
+  return sigla;
+}
+
+function resolvePautaCategoria(item: z.infer<typeof pautaItemApiSchema>): string {
+  if (item.categoria) return item.categoria.toUpperCase();
+  if (item.aviso) return 'AVISO';
+  if (item.comissao) return 'COMISSAO';
+  if (item.ato) return 'ATO';
+  if (item.norma) return 'NORMA';
+  return 'MATERIA';
+}
+
+function mapPautaItemTitle(item: z.infer<typeof pautaItemApiSchema>): string {
+  if (item.titulo) return item.titulo;
+  if (item.title) return item.title;
+
+  switch (resolvePautaCategoria(item)) {
+    case 'ATO':
+      return referenciaRotulo(item.ato, 'Ato administrativo');
+    case 'NORMA':
+      return referenciaRotulo(item.norma, 'Norma jurídica');
+    case 'AVISO':
+      return item.aviso?.titulo ?? referenciaRotulo(item.aviso, 'Aviso');
+    case 'COMISSAO': {
+      const comissao = item.comissao?.tipo?.nome ?? item.comissao?.titulo ?? 'Comissão';
+      const materia = item.materia ? pautaMateriaRotulo(item.materia) : 'matéria';
+      return `Parecer ${comissao} — ${materia}`;
+    }
+    case 'MATERIA':
+    default:
+      return item.materia ? pautaMateriaRotulo(item.materia) : 'Item de pauta';
+  }
+}
+
+function mapPautaItemDescription(item: z.infer<typeof pautaItemApiSchema>): string | undefined {
+  if (item.descricao) return item.descricao;
+  if (item.description) return item.description;
+
+  switch (resolvePautaCategoria(item)) {
+    case 'ATO':
+      return item.ato?.descricao ?? item.ato?.ementa ?? item.ato?.titulo ?? undefined;
+    case 'NORMA':
+      return item.norma?.titulo ?? item.norma?.ementa ?? item.norma?.descricao ?? undefined;
+    case 'AVISO':
+      return item.aviso?.descricao ?? undefined;
+    case 'COMISSAO':
+      return item.materia?.ementa ?? item.comissao?.descricao ?? undefined;
+    case 'MATERIA':
+    default:
+      return item.materia?.ementa ?? undefined;
+  }
 }
 
 function mapSessionStatus(raw?: unknown): SessionStatus {
@@ -108,40 +198,43 @@ export function mapSessaoToSession(data: unknown): Session {
   };
 }
 
-export function mapSessaoToSessionDetail(data: unknown, pauta: PautaItem[] = []): SessionDetail {
-  const session = mapSessaoToSession(data);
-  const item = parseObject(sessaoPlenariaApiSchema, data);
-
-  return {
-    ...session,
-    agenda: pauta.map((p) => p.title),
-    pauta,
-    presentCount: item.presentCount ?? item.totalPresentes ?? item.quorumPresente ?? undefined,
-  };
-}
-
 export function mapPautaItem(data: unknown): PautaItem {
   const item = parseObject(pautaItemApiSchema, data);
 
-  const materia = item.materia;
-  const materiaSigla = materia?.tipo?.sigla ?? materia?.tipo?.nome;
-  const materiaNumero = materia?.numero;
-  const materiaTitle =
-    item.titulo ??
-    item.title ??
-    materia?.titulo ??
-    materia?.title ??
-    (materiaSigla && materiaNumero != null
-      ? `${materiaSigla} ${materiaNumero}/${materia?.ano?.valor ?? ''}`.trim()
-      : undefined) ??
-    materia?.ementa;
-
   return {
     id: item.id,
-    title: materiaTitle ?? 'Item de pauta',
-    description: item.descricao ?? item.description ?? materia?.ementa,
-    order: item.ordem ?? item.order,
+    title: mapPautaItemTitle(item),
+    description: mapPautaItemDescription(item),
+    order: item.ordem ?? item.order ?? undefined,
     phase: extractApiLabel(item.fase ?? item.phase),
     status: extractApiLabel(item.situacao) ?? item.status,
+  };
+}
+
+function mapEmbeddedPautaItens(items: unknown[] | undefined): PautaItem[] {
+  if (!items?.length) return [];
+
+  return items
+    .map((item) => {
+      try {
+        return mapPautaItem(item);
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is PautaItem => item != null)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+export function mapSessaoToSessionDetail(data: unknown, pauta: PautaItem[] = []): SessionDetail {
+  const session = mapSessaoToSession(data);
+  const item = parseObject(sessaoPlenariaApiSchema, data);
+  const resolvedPauta = pauta.length > 0 ? pauta : mapEmbeddedPautaItens(item.pautaItens);
+
+  return {
+    ...session,
+    agenda: resolvedPauta.map((p) => p.title),
+    pauta: resolvedPauta,
+    presentCount: item.presentCount ?? item.totalPresentes ?? item.quorumPresente ?? undefined,
   };
 }

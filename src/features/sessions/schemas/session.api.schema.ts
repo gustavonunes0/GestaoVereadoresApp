@@ -10,6 +10,77 @@ const labeledApiValueSchema = z
   })
   .passthrough();
 
+const pautaReferenciaApiSchema = z
+  .object({
+    titulo: z.string().nullable().optional(),
+    title: z.string().nullable().optional(),
+    descricao: z.string().nullable().optional(),
+    ementa: z.string().nullable().optional(),
+    numero: z.union([z.number(), z.string()]).nullable().optional(),
+    tipo: z
+      .object({
+        sigla: z.string().nullable().optional(),
+        nome: z.string().nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
+    ano: z
+      .union([
+        z.number(),
+        z.null(),
+        z.object({
+          valor: z.number().nullable().optional(),
+        }),
+      ])
+      .nullable()
+      .optional(),
+  })
+  .passthrough();
+
+export const pautaItemApiSchema = z
+  .object({
+    id: z.string(),
+    titulo: z.string().nullable().optional(),
+    title: z.string().nullable().optional(),
+    descricao: z.string().nullable().optional(),
+    description: z.string().nullable().optional(),
+    ordem: z.number().nullable().optional(),
+    order: z.number().nullable().optional(),
+    categoria: z.string().nullable().optional(),
+    fase: z.union([z.string(), labeledApiValueSchema, z.null()]).optional(),
+    phase: z.union([z.string(), labeledApiValueSchema, z.null()]).optional(),
+    situacao: z.union([z.string(), labeledApiValueSchema, z.null()]).optional(),
+    status: z.string().nullable().optional(),
+    materia: pautaReferenciaApiSchema.nullable().optional(),
+    ato: pautaReferenciaApiSchema.nullable().optional(),
+    norma: pautaReferenciaApiSchema.nullable().optional(),
+    comissao: z
+      .object({
+        titulo: z.string().nullable().optional(),
+        descricao: z.string().nullable().optional(),
+        tipo: z
+          .object({
+            nome: z.string().nullable().optional(),
+          })
+          .passthrough()
+          .nullable()
+          .optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
+    aviso: z
+      .object({
+        titulo: z.string().nullable().optional(),
+        descricao: z.string().nullable().optional(),
+      })
+      .passthrough()
+      .nullable()
+      .optional(),
+  })
+  .passthrough();
+
 export const sessaoPlenariaApiSchema = z
   .object({
     id: z.string(),
@@ -47,44 +118,7 @@ export const sessaoPlenariaApiSchema = z
     presentCount: z.number().optional(),
     totalPresentes: z.number().optional(),
     quorumPresente: z.number().nullable().optional(),
-  })
-  .passthrough();
-
-export const pautaItemApiSchema = z
-  .object({
-    id: z.string(),
-    titulo: z.string().optional(),
-    title: z.string().optional(),
-    descricao: z.string().optional(),
-    description: z.string().optional(),
-    ordem: z.number().optional(),
-    order: z.number().optional(),
-    fase: z.union([z.string(), labeledApiValueSchema]).optional(),
-    phase: z.union([z.string(), labeledApiValueSchema]).optional(),
-    situacao: z.union([z.string(), labeledApiValueSchema]).optional(),
-    status: z.string().optional(),
-    materia: z
-      .object({
-        titulo: z.string().optional(),
-        title: z.string().optional(),
-        ementa: z.string().optional(),
-        numero: z.number().nullable().optional(),
-        tipo: z
-          .object({
-            sigla: z.string().nullable().optional(),
-            nome: z.string().optional(),
-          })
-          .passthrough()
-          .optional(),
-        ano: z
-          .object({
-            valor: z.number().optional(),
-          })
-          .passthrough()
-          .optional(),
-      })
-      .passthrough()
-      .optional(),
+    pautaItens: z.array(z.unknown()).optional(),
   })
   .passthrough();
 

@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/Text';
 import { LoadingState, ErrorState } from '@/components/layout/States';
 import { PresenceBlock } from '@/features/voting/components/PresenceBlock';
 import { VotingBlock } from '@/features/voting/components/VotingBlock';
+import { PautaBlock } from '@/features/sessions/components/PautaBlock';
 import { useSession } from '@/features/sessions/hooks/useSessions';
 import { formatSessionDate } from '@/lib/utils/date';
 import {
@@ -77,25 +78,7 @@ export default function SessionDetailScreen() {
           ) : null}
         </View>
 
-        {session.pauta?.length ? (
-          <View style={styles.agenda}>
-            <Text variant="subtitle">Pauta</Text>
-            {session.pauta.map((item, index) => (
-              <Text key={item.id} variant="caption" color={colors.textSecondary} style={styles.agendaItem}>
-                {item.order ?? index + 1}. {item.title}
-              </Text>
-            ))}
-          </View>
-        ) : session.agenda?.length ? (
-          <View style={styles.agenda}>
-            <Text variant="subtitle">Pauta</Text>
-            {session.agenda.map((item: string, index: number) => (
-              <Text key={index} variant="caption" color={colors.textSecondary} style={styles.agendaItem}>
-                {index + 1}. {item}
-              </Text>
-            ))}
-          </View>
-        ) : null}
+        <PautaBlock items={session.pauta} />
 
         <View style={styles.blocks}>
           <PresenceBlock sessionId={sessionId} />
@@ -120,18 +103,6 @@ const styles = StyleSheet.create({
   },
   description: {
     lineHeight: 22,
-  },
-  agenda: {
-    gap: spacing.xs,
-    padding: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  agendaItem: {
-    lineHeight: 20,
-    marginTop: spacing.xs,
   },
   blocks: {
     gap: spacing.md,
