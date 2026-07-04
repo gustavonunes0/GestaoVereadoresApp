@@ -141,9 +141,29 @@ export function mapPresenca(
   };
 }
 
+function extractVoteValueFromApi(item: Record<string, unknown>): string | undefined {
+  const votoField = item.voto;
+
+  if (typeof votoField === 'string') {
+    return votoField;
+  }
+
+  if (votoField && typeof votoField === 'object') {
+    const nested = votoField as Record<string, unknown>;
+    const nestedValue = nested.value ?? nested.valor;
+    if (typeof nestedValue === 'string') {
+      return nestedValue;
+    }
+  }
+
+  const flat = item.valor ?? item.value ?? item.choice;
+  return typeof flat === 'string' ? flat : undefined;
+}
+
 export function mapVoto(data: unknown, pautaItemId: string): Vote | null {
   const item = parseObject(votoApiSchema, data);
-  const choice = mapVoteChoiceFromApi(item.valor ?? item.value ?? item.choice);
+  const raw = item as Record<string, unknown>;
+  const choice = mapVoteChoiceFromApi(extractVoteValueFromApi(raw));
 
   if (!choice) return null;
 

@@ -1,5 +1,8 @@
-import { mapVoteChoiceFromApi, mapVoteChoiceToApi } from '@/features/voting/services/voting.mapper';
-import type { VoteChoice } from '@/features/voting/schemas/voting.schema';
+import {
+  mapVoteChoiceFromApi,
+  mapVoteChoiceToApi,
+  mapVoto,
+} from '@/features/voting/services/voting.mapper';
 
 describe('voting.mapper', () => {
   it('mapeia valores de voto da API', () => {
@@ -12,5 +15,23 @@ describe('voting.mapper', () => {
     expect(mapVoteChoiceToApi('sim')).toBe('SIM');
     expect(mapVoteChoiceToApi('nao')).toBe('NAO');
     expect(mapVoteChoiceToApi('abstencao')).toBe('ABSTENCAO');
+  });
+
+  it('mapeia voto da API com objeto aninhado voto.value', () => {
+    expect(
+      mapVoto(
+        {
+          id: 'v1',
+          parliamentarianId: 'p1',
+          voto: { value: 'SIM', label: 'Sim' },
+        },
+        'pauta-1',
+      ),
+    ).toEqual(
+      expect.objectContaining({
+        pautaItemId: 'pauta-1',
+        choice: 'sim',
+      }),
+    );
   });
 });

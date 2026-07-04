@@ -104,13 +104,11 @@ export const votingService = {
       return mockVote(pautaItemId, choice);
     }
 
-    const parliamentarianId = getParliamentarianId();
-    if (!parliamentarianId) {
+    if (!getParliamentarianId()) {
       throw { message: 'Parlamentar não identificado', status: 401 };
     }
 
     const { data } = await apiClient.post(endpoints.sessoes.votos(sessionId, pautaItemId), {
-      parlamentarId: parliamentarianId,
       voto: mapVoteChoiceToApi(choice),
     });
 
